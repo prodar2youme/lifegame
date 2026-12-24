@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My Pixel Life</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/galmuri/dist/galmuri.css">
+<style>
+:root{color-scheme:light;--ink:#3a2a3f;--paper:#fff6e0;--go:#e5484d;--sky:#a9def0;--sun:#ffd24a}
+*{box-sizing:border-box;margin:0}html,body{height:100%}
+body{font-family:Galmuri11,DungGeunMo,"Apple SD Gothic Neo","Malgun Gothic",monospace;color:var(--ink);background:var(--sky);font-size:17px;line-height:1.5;word-break:keep-all;overflow-wrap:anywhere;-webkit-tap-highlight-color:transparent}
+button,input{font:inherit;color:inherit}canvas{image-rendering:pixelated}[hidden]{display:none!important}
+#app{min-height:100%;max-width:560px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:14px}
+#app.mid{justify-content:center;text-align:center}#app.mine{background:var(--sun)}
+h1{font-size:34px;line-height:1.1;color:#fff;text-shadow:3px 3px 0 var(--ink),-2px 0 0 var(--ink),0 -2px 0 var(--ink),2px 0 0 var(--ink),0 2px 0 var(--ink)}
+.panel{background:var(--paper);border:4px solid var(--ink);box-shadow:0 5px 0 var(--ink);padding:14px;display:grid;gap:10px}
+.btn{background:#fff;border:4px solid var(--ink);box-shadow:0 5px 0 var(--ink);padding:12px 14px;min-height:60px;width:100%;cursor:pointer;font-size:19px;line-height:1.35}
+.btn small{display:block;font-size:14px}.btn:active:not(:disabled){transform:translateY(4px);box-shadow:0 1px 0 var(--ink)}.btn:disabled{opacity:.4}.btn.main{background:var(--go);color:#fff}.btn.pick{background:#86d98f;opacity:1}
+.btn:focus-visible,input:focus-visible,.face:focus-visible,#die:focus-visible{outline:4px solid #2b7fff;outline-offset:2px}
+.list{display:grid;gap:13px}.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}.two .btn{min-height:46px;font-size:15px;padding:6px;background:#f3e3c0}
+input{width:100%;border:4px solid var(--ink);background:#fff;padding:10px 12px;min-height:54px;font-size:20px}
+.faces{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}.face{background:#fff;border:4px solid var(--ink);padding:6px;line-height:0;cursor:pointer}.face canvas{width:100%}.face.sel{background:var(--sun)}.face:disabled{opacity:.22}
+.big{font-size:22px;line-height:1.4;white-space:pre-line}.sub{font-size:15px;white-space:pre-line}.head{display:flex;align-items:center;gap:12px;font-size:20px}.head canvas{width:52px;height:52px;flex:none}
+.credit{text-align:center;font-size:14px;line-height:1.6;margin-top:6px}
+.hero canvas{width:140px;height:140px}.err{color:#b3261e}.note{background:#fff;border:3px dashed var(--ink);padding:8px 10px;font-size:15px}.note dt{opacity:.75;font-size:14px}.note dd{margin:0 0 8px}
+.bar{height:16px;border:3px solid var(--ink);background:#fff}.bar i{display:block;height:100%;background:var(--go)}
+#die{width:min(62vw,260px);aspect-ratio:1;margin:10px auto;background:#fff;border:8px solid var(--ink);box-shadow:0 10px 0 var(--ink);display:grid;grid-template:repeat(3,1fr)/repeat(3,1fr);gap:7%;padding:13%;cursor:pointer;animation:nudge 1s steps(2) infinite}
+#die i.on{background:var(--ink)}#die.go{animation:shake .24s steps(4) infinite}
+@keyframes nudge{50%{transform:translateY(-8px)}}@keyframes shake{25%{transform:translate(-8px,-10px) rotate(-14deg)}75%{transform:translate(8px,-4px) rotate(14deg)}}
+@media(prefers-reduced-motion:reduce){#die,#die.go{animation:none}}
+</style>
+</head>
+<body>
+<main id="app" class="mid"></main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="firebase-config.js"></script>
+
+<script>
+const $=id=>document.getElementById(id), esc=s=>String(s??"").replace(/[&<>"']/g,c=>"&#"+c.charCodeAt(0)+";");
+const K="#3a2a3f";
+// 왼쪽 절반만 그리고 좌우로 뒤집어 완성
+const half=s=>s.trim().split(/\s+/).map(r=>r+[...r].reverse().join(""));
+const SHORT="...KKKK ..KHHHH .KHHHHH .KHHHHH .KHHSHS .KHSSSS .KSSSSS KSSESSS KSSESSS .KPPSSS .KSSSSM ..KSSSS ...KKKK .......";
+const LONG="...KKKK ..KHHHH .KHHHHH .KHHHHH KHHHHSS KHHSSSS KHHSSSS KHHSESS KHHSESS KHHPSSS KHHSSSM KHHKSSS KHHHKKK .KKK...";
+const PIG=".KK.KKK KHHKHHH KHHHHHH KHHHHHH .KHHHHS .KHSSSS .KSSSSS .KSSESS .KSSESS .KPPSSS .KSSSSM ..KSSSS ...KKKK .......";
+const CAP="....KKK ..KKAAA .KAAAAA .KAAAAA KAAAAAA KKKKKKK .KHSSSS .KSSESS .KSSESS .KPPSSS .KSSSSM ..KSSSS ...KKKK .......";
+const GLASS="...KKKK ..KHHHH .KHHHHH .KHHHHH .KHHHHH .KHSHSS .KKKKKS .KWWEKK .KWWEKS .KKKKKS .KPSSSM ..KSSSS ...KKKK .......";
+const CURL="..KKKKK .KHHKHH KHHHHHH KHKHHHH KHHHHHK KHHSSSS KHSSSSS KHSSESS .KSSESS .KPPSSS .KSSSSM ..KSSSS ...KKKK .......";
+const CAT="KK..... KHK.... KHAK.KK KHHHKHH KHHHHHH KHHHHHH KHHEHHH KHHEHHH KHPHHWA KKHHWWK .KHHHWW ..KHHHH ...KKKK .......";
+const BEAR=".KKK... KHHHKKK KHAHHHH KHHHHHH .KHHHHH .KHHHHH .KHEHHH .KHEHHW .KPHHWK .KPHWWK .KHHWWW ..KHHHH ...KKKK .......";
+const RAB="..KKK.. ..KHAK. ..KHAK. ..KHAK. ..KHHKK .KHHHHH KHHHHHH KHHEHHH KHHEHHH KHPPHHA KHHHHHK .KHHHHH ..KKKKK .......";
+const FROG=".KKKK.. KHWWHK. KHWEHKK KHHHHHH KHHHHHH KHHHHHH KHHHHHH KHPHHHH KHPKHHH KHHHKKK .KHHHHH ..KHHHH ...KKKK .......";
+const CHICK="......K .....KH ...KKKH ..KHHHH .KHHHHH .KHHHHH KHHEHHH KHHEHHH KHPHHAA KHPHHAA KHHHHHH .KHHHHH ..KKKKK .......";
+const BOT="......A ......K .KKKKKK KHHHHHH KHKKKKK KHKDDDD AHKDADD AHKDADD KHKDDDD KHKDDDA KHKKKKK KHHHHHH .KKKKKK .......";
+const CH=[
+[SHORT,{H:"#5b3a29",S:"#ffd9b8"}],[LONG,{H:"#2f2a4a",S:"#ffe3c9"}],[PIG,{H:"#e58a3c",S:"#ffd9b8"}],
+[CAP,{H:"#5b3a29",S:"#e8b088",A:"#3f8efc"}],[GLASS,{H:"#3a3f58",S:"#ffe3c9"}],[CURL,{H:"#6b3e2e",S:"#c68a5e"}],
+[CAT,{H:"#f6b04e",A:"#ff94a6"}],[BEAR,{H:"#a8714a",A:"#e9b98d"}],[RAB,{H:"#fff",A:"#ffb3c1"}],
+[FROG,{H:"#7ccf6b"}],[CHICK,{H:"#ffdf5a",A:"#f5842b"}],[BOT,{H:"#b8c7d6",A:"#4be3c1",D:"#2f3e5c"}]
+].map(([s,c])=>({g:half(s),c}));
+const BASE={K,E:"#2a1c30",W:"#ffffff",P:"#ff9fae",M:"#c4475a"};
+const ICON={
+quiz:"..KKKKKK.. .KKKKKKKK. .KK....KK. .......KK. .....KKK.. ....KKK... ....KK.... .......... ....KK.... ....KK....",
+risk:"KKKKKKKKKK KWWWWWWWWK KWRRWWRRWK KWRRWWRRWK KWWWWWWWWK KWWWWWWWWK KWRRWWRRWK KWRRWWRRWK KWWWWWWWWK KKKKKKKKKK",
+fate:"..KKKKKK.. .KWWWWWWK. KWWWWWWWWK KWKKWWKKWK KWKKWWKKWK KWWWKKWWWK .KWWWWWWK. ..KWKKWK.. ..KWWWWK.. ..KKKKKK..",
+love:"..KK..KK.. .KPPKKPPK. KPWPPPPPPK KPPPPPPPPK KPPPPPPPPK .KPPPPPPK. ..KPPPPK.. ...KPPK... ....KK.... ..........",
+talk:".KKKKKKKK. KWWWWWWWWK KWKKKKKKWK KWWWWWWWWK KWKKKKWWWK KWWWWWWWWK .KKKWWKKK. ...KWK.... ...KK..... ..........",
+hp:"...KKKK... ...KGGK... ...KGGK... KKKKGGKKKK KGGGGGGGGK KGGGGGGGGK KKKKGGKKKK ...KGGK... ...KGGK... ...KKKK...",
+ring:"....KK.... ...KWWK... ...KWWK... ..KKKKKK.. .KYYKKYYK. .KYK..KYK. .KYK..KYK. .KYYKKYYK. ..KYYYYK.. ...KKKK...",
+baby:"..KKKKKK.. .KNNNNNNK. KNNNNNNNNK KNKNNNNKNK KNNNNNNNNK KNNBBBBNNK KNNBWWBNNK .KNNBBNNK. ..KKKKKK.. ..........",
+shade:".......... .......... KKKKKKKKKK KKKKKKKKKK KWKKKKWKKK KKKKKKKKKK .KKK..KKK. .......... .......... ..........",
+grave:"..KKKKKK.. .KSSSSSSK. .KSSSSSSK. .KSKKKKSK. .KSSSSSSK. .KSKKKKSK. .KSSSSSSK. .KSSSSSSK. KGGGGGGGGK KKKKKKKKKK",
+rps:"..KKKKKK.. .KRRWWBBK. KRRRWWBBBK KRRRWWBBBK KWWWYYWWWK KWWWYYWWWK KBBBWWRRRK KBBBWWRRRK .KBBWWRRK. ..KKKKKK..",
+gift:".KK....KK. KRRK..KRRK .KRRKKRRK. KKKKKKKKKK KWWWRRWWWK KKKKKKKKKK KWWWRRWWWK KWWWRRWWWK KWWWRRWWWK KKKKKKKKKK",
+exam:".KKKKKKKK. .KWWWWWWK. .KWKKKWRK. .KWWWWWRK. .KWKKKRWK. .KWWWWWWK. .KWKKKWWK. .KWWWWWWK. .KKKKKKKK. ..........",
+fest:"....KKK... ....KRRKK. ....KRRRRK ....KKKKK. ...KRRK... ..KRWWRK.. .KRRWWRRK. KRRWWWWRRK KKKKKKKKKK KWWKKKKWWK",
+invest:".......... .......KKK .......KGK ....KKKKGK ....KYKKGK .KKKKYKKGK .KRKKYKKGK .KRKKYKKGK KKKKKKKKKK ..........",
+box:"KKKKKKKKKK KYYYRRYYYK KYYYRRYYYK KKKKKKKKKK KYYYRRYYYK KYYYRRYYYK KYYYRRYYYK KYYYRRYYYK KYYYRRYYYK KKKKKKKKKK",
+event:"..KK..KK.. .KRRKKRRK. KRWRRRRRRK KRRRRRRRRK KRRRRRRRRK .KRRRRRRK. ..KRRRRK.. ...KRRK... ....KK.... ..........",
+chance:"...KKKK... ..KGGGGK.. .KKGGGGKK. KGGGGGGGGK KGGGGGGGGK KGGGKKGGGK .KKKGKKKK. ....KGK... .....KGK.. ......KK..",
+pay:"..KKKKKK.. .KYYYYYYK. KYYWKKYYYK KYYKYYYYYK KYYYKKYYYK KYYYYYKYYK KYYYKKYYYK KYYYYYYYYK .KYYYYYYK. ..KKKKKK..",
+dream:"....KK.... ....KK.... ...KYYK... KKKKYYKKKK KYYYYYYYYK .KYYYYYYK. ..KYYYYK.. .KYYKKYYK. .KYK..KYK. .KK....KK.",
+start:".KK....... .KRKKK.... .KRRRRKK.. .KRRRRRRK. .KRRRRKK.. .KRKKK.... .KK....... .KK....... .KK....... KKKK......",
+finish:"KKKKKKKKKK .KYYYYYYK. .KYWYYYYK. .KYWYYYYK. .KYYYYYYK. ..KYYYYK.. ...KYYK... ....KK.... ..KYYYYK.. ..KKKKKK..",
+bolt:".....KKK.. ....KYYK.. ...KYYK... ..KYYK.... .KYYYKKK.. .KKKYYYK.. ...KYYK... ..KYYK.... ..KYK..... ..KK......",
+robot:"....KK.... .KKKKKKKK. .KBBBBBBK. .KBWBBWBK. .KBBBBBBK. .KBKKKKBK. .KKKKKKKK. ..KBBBBK.. ..KBBBBK.. ..KK..KK..",
+pad:".......... .KKK..KKK. KBBBKKBBBK KBKBBBBRBK KKKKBBRBBK KBKBBBBRBK KBBBBBBBBK KBBKKKKBBK KBK....KBK .K......K.",
+pot:"...KKKK... ..KWWWWK.. .KWWWWWWK. .KWWWWWWK. ..KWWWWK.. ..KWWWWK.. ..KWKKWK.. ..KWWWWK.. ..KKKKKK.. ..........",
+paw:"..KK..KK.. ..KK..KK.. KK..KK..KK KK.KKKK.KK ..KKKKKK.. .KKKKKKKK. .KKKKKKKK. .KKKKKKKK. ..KK..KK.. ..........",
+note:"...KKKKKKK ...KKKKKKK ...K.....K ...K.....K ...K.....K ...K.....K .KKK...KKK KKKK..KKKK KKKK..KKKK .KK....KK.",
+book:".KKKKKKKK. KWWWWKRRRK KWKKWKRRRK KWWWWKRRRK KWKKWKRRRK KWWWWKRRRK KWKKWKRRRK KWWWWKRRRK .KKKKKKKK. ..........",
+plane:".....KK... .....KBK.. .KK..KBBK. .KBKKKBBKK KBBBBBBBBB .KBKKKBBKK .KK..KBBK. .....KBK.. .....KK... ..........",
+fire:"....KK.... ...KRK.... ...KRRK.K. ..KRRRKRK. .KRRRRRRK. .KRRYYRRK. KRRYYYYRRK KRRYWWYRRK .KRRWWRRK. ..KKKKKK..",
+play:".KKKKKKKK. KRRRRRRRRK KRRRWRRRRK KRRRWWRRRK KRRRWWWRRK KRRRWWRRRK KRRRWRRRRK KRRRRRRRRK .KKKKKKKK. .........."
+};
+const ICOL={K,W:"#fff",R:"#ff5d6c",G:"#4fb862",Y:"#ffd24a",A:"#c9a7f5",B:"#5aa9e6",S:"#b9b6c4",P:"#ff8fc7",N:"#ffd9b8"};
+function paint(grid,col,cls){const c=document.createElement("canvas");c.width=grid[0].length;c.height=grid.length;const x=c.getContext("2d");
+ grid.forEach((r,j)=>[...r].forEach((k,i)=>{if(k!=="."&&col[k]){x.fillStyle=col[k];x.fillRect(i,j,1,1)}}));if(cls)c.className=cls;c.setAttribute("aria-hidden","true");return c}
+/* 번호에 .5가 붙으면 공갈 젖꼭지를 문 아기 얼굴 */
+const face=(i,cls)=>{const c=paint(CH[Math.floor(i)].g,{...BASE,...CH[Math.floor(i)].c},cls);if(i%1){const x=c.getContext("2d"),R=(f,a,b,w,h)=>{x.fillStyle=f;x.fillRect(a,b,w,h)};R(K,4,9,6,4);R("#7cc6fe",5,10,4,2);R("#fff",6,10,2,2)}return c};
+const fv=p=>p.ch+(p.st===0&&p.lives>1?.5:0), pf=p=>slot("face",fv(p));
+const icon=(n,cls)=>paint(ICON[n].split(" "),ICOL,cls);
+const slot=(t,v)=>`<i data-${t}="${v}"></i>`;
+function fill(el){el.querySelectorAll("i[data-face]").forEach(e=>e.replaceWith(face(+e.dataset.face,"f")));el.querySelectorAll("i[data-ic]").forEach(e=>e.replaceWith(icon(e.dataset.ic,"ic")));el.querySelectorAll("i[data-icon]").forEach(e=>e.replaceWith(icon(e.dataset.icon)))}
+
+
+const app=$("app"),CFG=typeof FIREBASE_CONFIG!=="undefined"?FIREBASE_CONFIG:{};
+let uid,room,code,R={},sel=null,name="",editing=false,lastKey="",sentId=0,sentAt=0,iv,lock,joined=false,busy=false;
+const view=(html,cls="mid")=>{clearInterval(iv);app.className=cls;app.innerHTML=html;fill(app)};
+const say=(t,s="",f=null)=>view(`${f!==null?`<div class="hero">${slot("face",f)}</div>`:""}<p class="big">${t}</p>${s?`<p>${s}</p>`:""}`);
+const CREDIT=`<footer class="credit">만든이: 윰이쌤 🙂<br>도와준 이: GY &amp; ES</footer>`;
+const pips=n=>{const on={1:[4],2:[0,8],3:[0,4,8],4:[0,2,6,8],5:[0,2,4,6,8],6:[0,2,3,5,6,8]}[n];return Array.from({length:9},(_,i)=>`<i class="${on.includes(i)?"on":""}"></i>`).join("")};
+const okCh=c=>CH[Math.floor(c)]?c:0;
+async function awake(){try{if(navigator.wakeLock&&(!lock||lock.released))lock=await navigator.wakeLock.request("screen")}catch(e){}}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&joined)awake()});
+function askCode(msg=""){view(`<h1>My Pixel Life</h1><form class="panel"><label for="code">Room number <small>방 번호</small></label><input id="code" inputmode="numeric" maxlength="5" autocomplete="off">${msg?`<p class="err">${msg}</p>`:""}<button class="btn main">Go!</button></form>${CREDIT}`);
+ app.querySelector("form").onsubmit=e=>{e.preventDefault();const v=$("code").value.trim();if(/^\d{5}$/.test(v))enter(v)}}
+async function start(){
+ if(!CFG.apiKey||typeof firebase==="undefined")return say("Not ready yet","아직 연결 설정이 안 됐어요. 선생님께 말씀드려 주세요.");
+ say("Connecting...");
+ try{firebase.initializeApp(CFG);uid=(await firebase.auth().signInAnonymously()).user.uid}catch(e){return say("Can't connect","인터넷 연결을 확인하고 새로고침해 주세요.")}
+ const c=new URLSearchParams(location.search).get("r");/^\d{5}$/.test(c||"")?enter(c):askCode()}
+function enter(c){code=c;if(room)room.off();room=firebase.database().ref("rooms/"+c);lastKey="";
+ const con=firebase.database().ref(".info/connected");con.off();con.on("value",s=>{if(s.val()&&R.teams&&R.teams[uid])online()});
+ room.on("value",s=>{const was=R;R=s.val()||{};if(!R.host){joined=false;lastKey="";return was.host?say("The game is over!","수고했어요! 다시 하려면 새 QR 코드를 찍어 주세요."):askCode("Room not found. 방 번호를 다시 확인해 주세요.")}render()})}
+function online(){const o=room.child("online/"+uid);o.onDisconnect().set(false);o.set(true).catch(()=>{})}
+function render(){
+ const me=R.teams&&R.teams[uid],q=R.prompt;
+ if(me&&!joined){joined=true;online();awake()}
+ if(!me)joined=false;
+ if(R.open){if(me&&!editing){lastKey="";return say(`You're in, ${esc(me.name)}!`,"선생님이 시작할 때까지 기다려 주세요.",okCh(me.ch)),app.insertAdjacentHTML("beforeend",`<button class="btn" id="edit">Change <small>이름이나 캐릭터 바꾸기</small></button>${CREDIT}`),$("edit").onclick=()=>{editing=true;name=me.name;sel=me.ch;lastKey="";render()}}
+  return form(me)}
+ editing=false;
+ if(!me)return say("The game has started.","이번 판은 큰 화면으로 함께 봐 주세요.");
+ if(!q)return say("Get ready!","큰 화면을 봐 주세요.",okCh(me.ch));
+ const key=q.id+"/"+q.kind;if(key===lastKey)return;lastKey=key;
+ if(q.kind==="end")return say("Class Reunion!","우리의 40살 이야기를 큰 화면에서 만나 봐요.",okCh(me.ch));
+ if(q.to!==uid)return say(q.turn?`${esc(q.turn.name)}'s turn`:"Look at the big screen!",q.turn?"Look at the big screen!":"",q.turn?okCh(q.turn.ch):null);
+ if(q.kind==="wait")return say("Look at the big screen!");
+ try{navigator.vibrate&&navigator.vibrate(120)}catch(e){}
+ q.kind==="roll"?dice(q):choose(q)}
+function form(me){ // 이름과 캐릭터 (다른 팀이 고른 캐릭터는 못 고름)
+ const others=Object.entries(R.teams||{}).filter(([u])=>u!==uid),taken=others.map(x=>x[1].ch);if(!me&&others.length>=6)return say("This room is full.","자리가 모두 찼어요. 선생님께 말씀드려 주세요.");
+ if(sel!==null&&taken.includes(sel))sel=null;const key="form"+taken.join()+sel;if(lastKey===key)return;const had=$("nm");if(had)name=had.value;const focus=had&&document.activeElement===had;lastKey=key;
+ view(`<h1>My Pixel Life</h1><form class="panel"><label for="nm">Team name <small>팀 이름 (10자까지)</small></label><input id="nm" maxlength="10" autocomplete="off" value="${esc(name)}"><p>Choose your character <small>캐릭터 고르기</small></p><div class="faces">${CH.map((_,i)=>`<button type="button" class="face ${sel===i?"sel":""}" data-c="${i}" aria-label="Character ${i+1}" aria-pressed="${sel===i}" ${taken.includes(i)?"disabled":""}>${slot("face",i)}</button>`).join("")}</div><p class="err" id="er" role="alert"></p><button class="btn main" id="ok">Join!</button></form>${CREDIT}`,"");
+ if(focus){$("nm").focus();$("nm").setSelectionRange(name.length,name.length)}
+ app.querySelectorAll(".face").forEach(b=>b.onclick=()=>{sel=+b.dataset.c;form(me)});
+ app.querySelector("form").onsubmit=async e=>{e.preventDefault();if(busy)return;name=$("nm").value.trim().slice(0,10);if(!name||sel===null)return $("er").textContent=name?"Choose your character! 캐릭터를 골라 주세요.":"Write your team name! 팀 이름을 써 주세요.";
+  busy=true;$("ok").disabled=true;const was=editing;editing=false;try{await room.child("teams/"+uid).set({name,ch:sel,at:me&&me.at||firebase.database.ServerValue.TIMESTAMP});lastKey="";render()}catch(x){editing=was;if($("er")){$("er").textContent="Try again! 다시 눌러 주세요.";$("ok").disabled=false}}busy=false}}
+/* 답 보내기: 3초 안에 화면이 안 바뀌면 다시 누를 수 있게 풀어 줌 */
+function send(q,v,retry){sentId=q.id;room.child("answers/"+uid).set({id:q.id,v,at:Date.now()}).catch(()=>{});setTimeout(()=>{if(R.prompt&&R.prompt.id===q.id&&lastKey===q.id+"/"+q.kind)retry()},3000)}
+function dice(q){const draw=()=>{view(`<div class="head" style="justify-content:center">${slot("face",okCh(q.me))}<span>${esc(q.title)}</span></div><button id="die" aria-label="Roll the dice">${pips(1+Math.floor(Math.random()*6))}</button><p class="big">Tap the dice!</p>`,"mid mine");
+  $("die").onclick=()=>{const d=$("die");if(d.disabled)return;d.disabled=true;d.classList.add("go");app.querySelector(".big").textContent="Look at the big screen!";iv=setInterval(()=>{d.innerHTML=pips(1+Math.floor(Math.random()*6))},90);send(q,0,draw)}};draw()}
+function choose(q){const bs=q.btn||[],one=bs.length===1,end=q.sec?Date.now()+q.sec*1000:0;
+ const draw=()=>{view(`<div class="head">${slot("face",okCh(q.me))}<span>${esc(q.title)}</span></div>${q.sec?`<div class="bar"><i></i></div>`:""}${q.big?`<div class="panel"><p class="big">${esc(q.big)}</p>${q.sub?`<p class="sub">${esc(q.sub)}</p>`:""}</div>`:`<p class="big">Look at the big screen!</p>`}
+ ${q.words||q.tr?`<div class="two">${q.words?`<button class="btn" id="w">단어 도움</button>`:""}${q.tr?`<button class="btn" id="k">한글 번역</button>`:""}</div>`:""}<div class="note" id="n" hidden></div>
+ <div class="list">${bs.map((b,i)=>`<button class="btn ${one?"main":""}" data-i="${i}" ${b.off?"disabled":""}>${esc(b.l)}${b.s?`<small>${esc(b.s)}</small>`:""}</button>`).join("")}</div>`,one?"mid mine":"mine");
+  scrollTo(0,0);const n=$("n"),tog=(k,h)=>{const same=!n.hidden&&n.dataset.k===k;n.hidden=same;n.dataset.k=k;n.innerHTML=h};
+  if($("w"))$("w").onclick=()=>tog("w",esc(q.words));if($("k"))$("k").onclick=()=>tog("k",`<dl>${q.tr.map(x=>`<dt>${esc(x.e)}</dt><dd>${esc(x.k)}</dd>`).join("")}</dl>`);
+  if(q.sec){const f=()=>{const b=app.querySelector(".bar i");if(b)b.style.width=Math.max(0,(end-Date.now())/q.sec/10)+"%"};f();iv=setInterval(f,200)}
+  app.querySelectorAll(".list .btn").forEach(b=>b.onclick=()=>{app.querySelectorAll(".list .btn").forEach(x=>x.disabled=true);b.classList.add("pick");send(q,+b.dataset.i,draw)})};draw()}
+start();
+</script>
+</body>
+</html>
